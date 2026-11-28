@@ -1,0 +1,173 @@
+local Players = game:GetService("Players")
+local RS = game:GetService("RunService")
+local lp = Players.LocalPlayer
+
+-- Settings
+local WALL_DISTANCE = 2.6 -- how close a wall must be
+local HOP_UP = 50         -- upward boost
+local HOP_AWAY = 25       -- push away from the wall
+local COOLDOWN = 0.3      -- seconds between hops
+local SHOULDER = 1.75     -- camera side offset (negative = left)
+
+local ICON_OFF = "rbxasset://textures/ui/mouseLock_off@2x.png"
+local ICON_ON = "rbxasset://textures/ui/mouseLock_on@2x.png"
+local CURSOR = "rbxasset://textures/MouseLockedCursor.png"
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "ShiftLockWallHop"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.DisplayOrder = 999
+
+for _, getParent in ipairs({
+	function() return lp:WaitForChild("PlayerGui", 5) end,
+	function() return game:GetService("CoreGui") end,
+	function() return gethui() end,
+}) do
+	local ok, p = pcall(getParent)
+	if ok and p and pcall(function() gui.Parent = p end) and gui.Parent then break end
+end
+
+local function getHum() return lp.Character and lp.Character:FindFirstChildOfClass("Humanoid") end
+local function getRoot() return lp.Character and lp.Character:FindFirstChild("HumanoidRootPart") end
+
+-- Master switch
+local master = Instance.new("TextButton")
+master.Size = UDim2.new(0, 52, 0, 26)
+master.Position = UDim2.new(1, -92, 1, -280)
+master.BackgroundColor3 = Color3.fromRGB(70, 150, 90)
+master.BackgroundTransparency = 0.2
+master.Text = "≡ ON"
+master.TextColor3 = Color3.new(1, 1, 1)
+master.Font = Enum.Font.GothamBold
+master.TextSize = 12
+master.Active = true
+master.Draggable = true
+master.ZIndex = 10
+master.Parent = gui
+Instance.new("UICorner", master).CornerRadius = UDim.new(0, 8)
+
+-- Shift lock button
+local lockBtn = Instance.new("ImageButton")
+lockBtn.Size = UDim2.new(0, 52, 0, 52)
+lockBtn.Position = UDim2.new(1, -92, 1, -245)
+lockBtn.BackgroundTransparency = 1
+lockBtn.Image = ICON_OFF
+lockBtn.ImageTransparency = 0.25
+lockBtn.Active = true
+lockBtn.Draggable = true
+lockBtn.ZIndex = 10
+lockBtn.Parent = gui
+
+-- Wall hop button
+local hopBtn = Instance.new("TextButton")
+hopBtn.Size = UDim2.new(0, 52, 0, 34)
+hopBtn.Position = UDim2.new(1, -92, 1, -190)
+hopBtn.BackgroundColor3 = Color3.fromRGB(60, 60, 80)
+hopBtn.BackgroundTransparency = 0.2
+hopBtn.Text = "WALL\nHOP"
+hopBtn.TextColor3 = Color3.new(1, 1, 1)
+hopBtn.Font = Enum.Font.GothamBold
+hopBtn.TextSize = 11
+hopBtn.Active = true
+hopBtn.Draggable = true
+hopBtn.ZIndex = 10
+hopBtn.Parent = gui
+Instance.new("UICorner", hopBtn).CornerRadius = UDim.new(0, 8)
+
+-- Center cursor
+local cursor = Instance.new("ImageLabel")
+cursor.Size = UDim2.new(0, 32, 0, 32)
+cursor.AnchorPoint = Vector2.new(0.5, 0.5)
+cursor.Position = UDim2.new(0.5, 0, 0.5, 0)
+cursor.BackgroundTransparency = 1
+cursor.Image = CURSOR
+cursor.Visible = false
+cursor.Parent = gui
+
+local masterOn, lockOn, hopOn = true, false, false
+local lockConn
+
+local function setLock(on)
+	lockOn = on
+	lockBtn.Image = on and ICON_ON or ICON_OFF
+	lockBtn.ImageTransparency = on and 0 or 0.25
+	cursor.Visible = on
+
+	if lockConn then lockConn:Disconnect() lockConn = nil end
+	local hum = getHum()
+
+	if on then
+		if hum then
+			hum.AutoRotate = false
+			hum.CameraOffset = Vector3.new(SHOULDER, 0, 0)
+		end
+		lockConn = RS.RenderStepped:Connect(function()
+			local root, h = getRoot(), getHum()
+			if not root or not h or h.Health <= 0 then return end
+			h.AutoRotate = false
+			local look = workspace.CurrentCamera.CFrame.LookVector
+			root.CFrame = CFrame.new(root.Position)
+				* CFrame.Angles(0, math.atan2(-look.X, -look.Z), 0)
+		end)
+	elseif hum then
+		hum.AutoRotate = true
+		hum.CameraOffset = Vector3.zero
+	end
+end
+
+local function setHop(on)
+	hopOn = on
+	hopBtn.BackgroundColor3 = on and Color3.fromRGB(70, 150, 90) or Color3.fromRGB(60, 60, 80)
+end
+
+-- Auto wall hop
+local lastHop = 0
+RS.Heartbeat:Connect(function()
+	if not hopOn then return end
+	local hum, root = getHum(), getRoot()
+	if not hum or not root or hum.Health <= 0 then return end
+	if hum.FloorMaterial ~= Enum.Material.Air then return end
+	if tick() - lastHop < COOLDOWN then return end
+
+	local md = hum.MoveDirection
+	if md.Magnitude < 0.1 then return end
+
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = {lp.Character}
+
+	local hit = workspace:Raycast(root.Position, md.Unit * WALL_DISTANCE, params)
+	if hit and math.abs(hit.Normal.Y) < 0.3 then
+		lastHop = tick()
+		root.AssemblyLinearVelocity = hit.Normal * HOP_AWAY + Vector3.new(0, HOP_UP, 0)
+		pcall(function() hum:ChangeState(Enum.HumanoidStateType.Jumping) end)
+	end
+end)
+
+-- Button logic
+lockBtn.Activated:Connect(function()
+	if masterOn then setLock(not lockOn) end
+end)
+hopBtn.Activated:Connect(function()
+	if masterOn then setHop(not hopOn) end
+end)
+master.Activated:Connect(function()
+	masterOn = not masterOn
+	master.Text = masterOn and "≡ ON" or "≡ OFF"
+	master.BackgroundColor3 = masterOn and Color3.fromRGB(70, 150, 90) or Color3.fromRGB(160, 60, 60)
+	lockBtn.Visible = masterOn
+	hopBtn.Visible = masterOn
+	if not masterOn then
+		setLock(false)
+		setHop(false)
+	end
+end)
+
+-- Re-apply after respawn
+lp.CharacterAdded:Connect(function()
+	if lockOn then
+		task.wait(0.5)
+		setLock(true)
+	end
+end)

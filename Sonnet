@@ -1,0 +1,1071 @@
+-- SONNET HUB (single file: everything combined)
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local RS = game:GetService("RunService")
+local TS = game:GetService("TweenService")
+local Lighting = game:GetService("Lighting")
+local Debris = game:GetService("Debris")
+local HttpService = game:GetService("HttpService")
+local lp = Players.LocalPlayer
+
+for _, k in ipairs({"GlitchHubUnload", "SonnetHubUnload"}) do
+	if _G[k] then pcall(_G[k]) end
+end
+
+local FART_SOUND_ID = "rbxassetid://0" -- paste a public audio ID here
+local T = {
+	bg = Color3.fromRGB(18, 18, 24), side = Color3.fromRGB(24, 24, 32),
+	item = Color3.fromRGB(32, 32, 42), off = Color3.fromRGB(55, 55, 70),
+	text = Color3.fromRGB(235, 235, 245), dim = Color3.fromRGB(140, 140, 160),
+	accent = Color3.fromRGB(120, 90, 255),
+}
+local FONT, BOLD = Enum.Font.GothamMedium, Enum.Font.GothamBold
+local LEFT, RIGHT = Enum.TextXAlignment.Left, Enum.TextXAlignment.Right
+
+local conns, accents, flags, setters, pills = {}, {}, {}, {}, {}
+local V, sliderSet = {}, {}
+local function bind(sig, fn) local c = sig:Connect(fn) conns[#conns + 1] = c return c end
+local function new(class, props, parent)
+	local o = Instance.new(class)
+	for k, v in pairs(props) do o[k] = v end
+	o.Parent = parent
+	return o
+end
+local function corner(o, r) new("UICorner", {CornerRadius = UDim.new(0, r or 8)}, o) end
+local function acc(o, prop) accents[#accents + 1] = {o, prop} o[prop] = T.accent end
+local function getHum() return lp.Character and lp.Character:FindFirstChildOfClass("Humanoid") end
+local function getRoot() return lp.Character and lp.Character:FindFirstChild("HumanoidRootPart") end
+
+-- GUI root
+local gui = new("ScreenGui", {Name = "SonnetHub", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 999})
+for _, getParent in ipairs({
+	function() return lp:WaitForChild("PlayerGui", 5) end,
+	function() return game:GetService("CoreGui") end,
+	function() return gethui() end,
+}) do
+	local ok, p = pcall(getParent)
+	if ok and p and pcall(function() gui.Parent = p end) and gui.Parent then break end
+end
+
+-- Main window
+local main = new("Frame", {Size = UDim2.fromOffset(450, 290), Position = UDim2.new(0.5, -225, 0.5, -145),
+	BackgroundColor3 = T.bg, BorderSizePixel = 0, ClipsDescendants = true}, gui)
+corner(main, 12)
+new("UIScale", {Scale = math.min(1, workspace.CurrentCamera.ViewportSize.Y / 340)}, main)
+acc(new("UIStroke", {Thickness = 1.2, Transparency = 0.4}, main), "Color")
+
+local top = new("Frame", {Size = UDim2.new(1, 0, 0, 36), BackgroundColor3 = T.side, BorderSizePixel = 0}, main)
+new("TextLabel", {Size = UDim2.new(0, 110, 1, 0), Position = UDim2.fromOffset(14, 0), BackgroundTransparency = 1,
+	Text = "SONNET HUB", Font = Enum.Font.GothamBlack, TextSize = 14, TextColor3 = T.text, TextXAlignment = LEFT}, top)
+acc(new("Frame", {Position = UDim2.fromOffset(0, 36), Size = UDim2.new(1, 0, 0, 2), BorderSizePixel = 0}, main), "BackgroundColor3")
+
+local function topBtn(txt, x, cb)
+	local b = new("TextButton", {Size = UDim2.fromOffset(28, 24), Position = UDim2.new(1, x, 0, 6),
+		BackgroundColor3 = T.item, Text = txt, Font = BOLD, TextSize = 14, TextColor3 = T.text, AutoButtonColor = false}, top)
+	corner(b, 6)
+	b.Activated:Connect(cb)
+end
+
+-- Dragging
+do
+	local dragging, startIn, startPos
+	top.InputBegan:Connect(function(i)
+		if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+			dragging, startIn, startPos = true, i.Position, main.Position
+			i.Changed:Connect(function() if i.UserInputState == Enum.UserInputState.End then dragging = false end end)
+		end
+	end)
+	bind(UIS.InputChanged, function(i)
+		if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
+			local d = i.Position - startIn
+			main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+		end
+	end)
+end
+
+-- Sidebar + pages
+local side = new("Frame", {Position = UDim2.fromOffset(0, 38), Size = UDim2.new(0, 110, 1, -38), BackgroundColor3 = T.side, BorderSizePixel = 0}, main)
+new("UIListLayout", {Padding = UDim.new(0, 2)}, side)
+new("UIPadding", {PaddingTop = UDim.new(0, 8), PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8)}, side)
+local pagesHolder = new("Frame", {Position = UDim2.fromOffset(110, 38), Size = UDim2.new(1, -110, 1, -38), BackgroundTransparency = 1}, main)
+
+local tabs = {}
+local function addTab(name)
+	local btn = new("TextButton", {Size = UDim2.new(1, 0, 0, 25), BackgroundColor3 = T.item, BackgroundTransparency = 1,
+		Text = name, Font = FONT, TextSize = 11, TextColor3 = T.dim, TextXAlignment = LEFT, AutoButtonColor = false}, side)
+	corner(btn, 8)
+	new("UIPadding", {PaddingLeft = UDim.new(0, 8)}, btn)
+	local page = new("ScrollingFrame", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0,
+		ScrollBarThickness = 3, AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.new(), Visible = false}, pagesHolder)
+	new("UIListLayout", {Padding = UDim.new(0, 6)}, page)
+	new("UIPadding", {PaddingTop = UDim.new(0, 8), PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 10), PaddingBottom = UDim.new(0, 8)}, page)
+	local function select()
+		for _, t in ipairs(tabs) do t.page.Visible = false t.btn.BackgroundTransparency = 1 t.btn.TextColor3 = T.dim end
+		page.Visible = true btn.BackgroundTransparency = 0 btn.TextColor3 = T.text
+	end
+	btn.Activated:Connect(select)
+	tabs[#tabs + 1] = {btn = btn, page = page}
+	if #tabs == 1 then select() end
+	return page
+end
+
+-- Components
+local function section(page, text)
+	new("TextLabel", {Size = UDim2.new(1, 0, 0, 16), BackgroundTransparency = 1, Text = text:upper(),
+		Font = BOLD, TextSize = 10, TextColor3 = T.dim, TextXAlignment = LEFT}, page)
+end
+
+local function toggle(page, key, text, cb)
+	local row = new("TextButton", {Size = UDim2.new(1, 0, 0, 34), BackgroundColor3 = T.item, Text = "", AutoButtonColor = false}, page)
+	corner(row, 8)
+	new("TextLabel", {Size = UDim2.new(1, -60, 1, 0), Position = UDim2.fromOffset(10, 0), BackgroundTransparency = 1,
+		Text = text, Font = FONT, TextSize = 13, TextColor3 = T.text, TextXAlignment = LEFT}, row)
+	local pill = new("Frame", {Size = UDim2.fromOffset(36, 18), Position = UDim2.new(1, -46, 0.5, -9), BackgroundColor3 = T.off}, row)
+	corner(pill, 9)
+	local knob = new("Frame", {Size = UDim2.fromOffset(14, 14), Position = UDim2.fromOffset(2, 2), BackgroundColor3 = Color3.new(1, 1, 1)}, pill)
+	corner(knob, 7)
+	flags[key] = false
+	pills[key] = pill
+	local function set(v)
+		flags[key] = v
+		TS:Create(knob, TweenInfo.new(0.15), {Position = v and UDim2.fromOffset(20, 2) or UDim2.fromOffset(2, 2)}):Play()
+		TS:Create(pill, TweenInfo.new(0.15), {BackgroundColor3 = v and T.accent or T.off}):Play()
+		if cb then task.spawn(cb, v) end
+	end
+	setters[key] = set
+	row.Activated:Connect(function() set(not flags[key]) end)
+end
+
+local function slider(page, key, text, min, max, def, cb)
+	V[key] = def
+	local row = new("Frame", {Size = UDim2.new(1, 0, 0, 46), BackgroundColor3 = T.item}, page)
+	corner(row, 8)
+	new("TextLabel", {Size = UDim2.new(1, -70, 0, 20), Position = UDim2.fromOffset(10, 4), BackgroundTransparency = 1,
+		Text = text, Font = FONT, TextSize = 13, TextColor3 = T.text, TextXAlignment = LEFT}, row)
+	local val = new("TextLabel", {Size = UDim2.fromOffset(50, 20), Position = UDim2.new(1, -60, 0, 4), BackgroundTransparency = 1,
+		Text = tostring(def), Font = BOLD, TextSize = 12, TextColor3 = T.dim, TextXAlignment = RIGHT}, row)
+	local bar = new("TextButton", {Size = UDim2.new(1, -20, 0, 6), Position = UDim2.fromOffset(10, 32), BackgroundColor3 = T.off,
+		Text = "", AutoButtonColor = false}, row)
+	corner(bar, 3)
+	local fill = new("Frame", {Size = UDim2.fromScale((def - min) / (max - min), 1), BorderSizePixel = 0}, bar)
+	acc(fill, "BackgroundColor3")
+	corner(fill, 3)
+	local function setFrom(x)
+		local a = math.clamp((x - bar.AbsolutePosition.X) / bar.AbsoluteSize.X, 0, 1)
+		local v = math.floor(min + (max - min) * a + 0.5)
+		fill.Size = UDim2.fromScale(a, 1)
+		val.Text = tostring(v)
+		V[key] = v
+		if cb then cb(v) end
+	end
+	sliderSet[key] = function(v)
+		v = math.clamp(v, min, max)
+		fill.Size = UDim2.fromScale((v - min) / (max - min), 1)
+		val.Text = tostring(v)
+		V[key] = v
+		if cb then cb(v) end
+	end
+	local dragging = false
+	bar.InputBegan:Connect(function(i)
+		if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			page.ScrollingEnabled = false
+			setFrom(i.Position.X)
+			i.Changed:Connect(function()
+				if i.UserInputState == Enum.UserInputState.End then dragging = false page.ScrollingEnabled = true end
+			end)
+		end
+	end)
+	bind(UIS.InputChanged, function(i)
+		if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
+			setFrom(i.Position.X)
+		end
+	end)
+end
+
+local function button(page, text, cb)
+	local b = new("TextButton", {Size = UDim2.new(1, 0, 0, 34), BackgroundColor3 = T.item, Text = text,
+		Font = FONT, TextSize = 13, TextColor3 = T.text, AutoButtonColor = false}, page)
+	corner(b, 8)
+	b.Activated:Connect(function()
+		TS:Create(b, TweenInfo.new(0.08), {BackgroundColor3 = T.accent}):Play()
+		task.delay(0.12, function() TS:Create(b, TweenInfo.new(0.2), {BackgroundColor3 = T.item}):Play() end)
+		cb(b)
+	end)
+	return b
+end
+
+local function notify(text)
+	local n = new("TextLabel", {Size = UDim2.fromOffset(220, 30), Position = UDim2.new(0.5, -110, 0, -40), BackgroundColor3 = T.bg,
+		Text = text, Font = FONT, TextSize = 13, TextColor3 = T.text}, gui)
+	corner(n, 8)
+	new("UIStroke", {Color = T.accent, Thickness = 1}, n)
+	TS:Create(n, TweenInfo.new(0.25, Enum.EasingStyle.Back), {Position = UDim2.new(0.5, -110, 0, 16)}):Play()
+	task.delay(2, function()
+		TS:Create(n, TweenInfo.new(0.25), {Position = UDim2.new(0.5, -110, 0, -40)}):Play()
+		Debris:AddItem(n, 0.5)
+	end)
+end
+
+-- Tabs (sidebar order)
+local pMove = addTab("🏃 Movement")
+local pGlitch = addTab("⚡ Glitches")
+local pCam = addTab("🎥 Camera")
+local pVis = addTab("👁 Visuals")
+local pTools = addTab("🧪 Tools")
+local pFun = addTab("🎉 Fun")
+local pMisc = addTab("🎲 Misc")
+local pHub = addTab("⚙ Hub")
+
+-- Fly
+local flyConn, bv, bg
+local function stopFly()
+	if flyConn then flyConn:Disconnect() flyConn = nil end
+	if bv then bv:Destroy() bv = nil end
+	if bg then bg:Destroy() bg = nil end
+	local h = getHum() if h then h.PlatformStand = false end
+end
+local function startFly()
+	local root, hum = getRoot(), getHum()
+	if not root or not hum then return end
+	bv = Instance.new("BodyVelocity", root)
+	bv.MaxForce = Vector3.new(1e5, 1e5, 1e5)
+	bg = Instance.new("BodyGyro", root)
+	bg.MaxTorque = Vector3.new(1e5, 1e5, 1e5)
+	hum.PlatformStand = true
+	flyConn = RS.RenderStepped:Connect(function()
+		local cam = workspace.CurrentCamera
+		local md = hum.MoveDirection
+		local look, right = cam.CFrame.LookVector, cam.CFrame.RightVector
+		local fl, fr = Vector3.new(look.X, 0, look.Z), Vector3.new(right.X, 0, right.Z)
+		local f = fl.Magnitude > 0 and md:Dot(fl.Unit) or 0
+		local s = fr.Magnitude > 0 and md:Dot(fr.Unit) or 0
+		bv.Velocity = (look * f + right * s) * V.fly
+		bg.CFrame = cam.CFrame
+	end)
+end
+
+-- Air walk platform
+local floatPart, floatY
+local function setFloat(v)
+	if v then
+		local root = getRoot() if not root then return end
+		floatY = root.Position.Y - 3.5
+		floatPart = new("Part", {Size = Vector3.new(6, 1, 6), Anchored = true, Transparency = 1}, workspace)
+	elseif floatPart then
+		floatPart:Destroy() floatPart = nil
+	end
+end
+
+-- Shift lock
+local cursor = new("ImageLabel", {Size = UDim2.fromOffset(32, 32), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+	BackgroundTransparency = 1, Image = "rbxasset://textures/MouseLockedCursor.png", Visible = false}, gui)
+local lockConn
+local function setLock(on)
+	cursor.Visible = on
+	if lockConn then lockConn:Disconnect() lockConn = nil end
+	local hum = getHum()
+	if on then
+		lockConn = RS.RenderStepped:Connect(function()
+			local root, h = getRoot(), getHum()
+			if not root or not h or h.Health <= 0 then return end
+			h.AutoRotate = false
+			h.CameraOffset = Vector3.new(V.shoulder * 0.6, 0, 0)
+			local look = workspace.CurrentCamera.CFrame.LookVector
+			root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, math.atan2(-look.X, -look.Z), 0)
+		end)
+	elseif hum then
+		hum.AutoRotate = true
+		hum.CameraOffset = Vector3.zero
+	end
+end
+
+-- Floating jump button (Jump Enabler)
+local jumpBtn = new("TextButton", {Size = UDim2.fromOffset(76, 76), Position = UDim2.new(1, -150, 1, -170), Text = "JUMP",
+	Font = BOLD, TextSize = 15, TextColor3 = Color3.new(1, 1, 1), Visible = false, Active = true, Draggable = true, ZIndex = 5}, gui)
+acc(jumpBtn, "BackgroundColor3")
+corner(jumpBtn, 38)
+local lastForce = 0
+local function forceJump()
+	if tick() - lastForce < 0.35 then return end
+	lastForce = tick()
+	local hum, root = getHum(), getRoot()
+	if not hum or not root then return end
+	pcall(function() hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, true) end)
+	pcall(function() hum:ChangeState(Enum.HumanoidStateType.Jumping) end)
+	local v = root.AssemblyLinearVelocity
+	root.AssemblyLinearVelocity = Vector3.new(v.X, 55, v.Z)
+end
+jumpBtn.Activated:Connect(forceJump)
+bind(UIS.InputBegan, function(i, p)
+	if not p and flags.jumpEn and i.KeyCode == Enum.KeyCode.Space then forceJump() end
+end)
+
+-- ===== MOVEMENT =====
+section(pMove, "Speed & Jump")
+toggle(pMove, "speed", "Speed", function(v) if not v then local h = getHum() if h then h.WalkSpeed = 16 end end end)
+slider(pMove, "speed", "Walk Speed", 16, 120, 40)
+toggle(pMove, "jump", "High Jump", function(v) if not v then local h = getHum() if h then h.JumpPower = 50 end end end)
+slider(pMove, "jump", "Jump Power", 50, 250, 100)
+toggle(pMove, "inf", "Infinite Jump")
+section(pMove, "Flight")
+toggle(pMove, "fly", "Fly", function(v) if v then startFly() else stopFly() end end)
+slider(pMove, "fly", "Fly Speed", 20, 150, 50)
+toggle(pMove, "noclip", "Noclip")
+section(pMove, "World")
+slider(pMove, "grav", "Gravity", 20, 196, 196, function(v) workspace.Gravity = v end)
+
+-- ===== GLITCHES =====
+section(pGlitch, "Auto glitches")
+toggle(pGlitch, "bhop", "Auto Bhop")
+toggle(pGlitch, "edge", "Edge Jump")
+toggle(pGlitch, "wallhop", "Wall Hop")
+toggle(pGlitch, "climb", "Wall Climb")
+toggle(pGlitch, "airspeed", "Air Speed Glitch")
+toggle(pGlitch, "soft", "Soft Landing")
+toggle(pGlitch, "float", "Air Walk", setFloat)
+toggle(pGlitch, "truss", "Truss Speed")
+toggle(pGlitch, "flick", "Auto Ladder Flick")
+toggle(pGlitch, "jumpEn", "Jump Enabler", function(v) jumpBtn.Visible = v end)
+section(pGlitch, "Actions")
+button(pGlitch, "Long Jump", function()
+	local root = getRoot() if not root then return end
+	local l = workspace.CurrentCamera.CFrame.LookVector
+	local flat = Vector3.new(l.X, 0, l.Z)
+	if flat.Magnitude > 0.1 then root.AssemblyLinearVelocity = flat.Unit * 65 + Vector3.new(0, 45, 0) end
+end)
+local lastDash = 0
+button(pGlitch, "Dash", function()
+	local hum, root = getHum(), getRoot()
+	if not hum or not root or tick() - lastDash < 0.8 then return end
+	lastDash = tick()
+	local dir = hum.MoveDirection
+	if dir.Magnitude < 0.1 then local l = root.CFrame.LookVector dir = Vector3.new(l.X, 0, l.Z) end
+	root.AssemblyLinearVelocity = dir.Unit * 70 + Vector3.new(0, 15, 0)
+end)
+button(pGlitch, "Enable Main Autos", function()
+	for _, k in ipairs({"bhop", "edge", "wallhop", "airspeed", "soft"}) do setters[k](true) end
+	notify("Main autos enabled")
+end)
+button(pGlitch, "Disable All Glitches", function()
+	for _, k in ipairs({"bhop", "edge", "wallhop", "climb", "airspeed", "soft", "float", "truss", "flick", "jumpEn"}) do setters[k](false) end
+	notify("Glitches disabled")
+end)
+
+-- ===== CAMERA =====
+section(pCam, "Shift lock")
+toggle(pCam, "lock", "Shift Lock", setLock)
+slider(pCam, "shoulder", "Shoulder Offset", -5, 5, 3)
+section(pCam, "View")
+slider(pCam, "fov", "Field of View", 30, 120, 70, function(v) workspace.CurrentCamera.FieldOfView = v end)
+local orig = {Brightness = Lighting.Brightness, ClockTime = Lighting.ClockTime, GlobalShadows = Lighting.GlobalShadows, Ambient = Lighting.Ambient}
+toggle(pCam, "bright", "Fullbright", function(v)
+	if v then
+		Lighting.Brightness, Lighting.ClockTime, Lighting.GlobalShadows = 2, 14, false
+		Lighting.Ambient = Color3.fromRGB(200, 200, 200)
+	else
+		for k, val in pairs(orig) do Lighting[k] = val end
+	end
+end)
+section(pCam, "Camera tools")
+local camPart, fcConn
+toggle(pCam, "freecam", "Freecam", function(v)
+	local cam = workspace.CurrentCamera
+	if v then
+		local hum, root = getHum(), getRoot()
+		if not hum or not root then return end
+		camPart = new("Part", {Anchored = true, CanCollide = false, Transparency = 1, Size = Vector3.one, CFrame = cam.CFrame}, workspace)
+		root.Anchored = true
+		cam.CameraSubject = camPart
+		fcConn = RS.RenderStepped:Connect(function(dt)
+			local h = getHum() if not h or not camPart then return end
+			local md = h.MoveDirection
+			local look, right = cam.CFrame.LookVector, cam.CFrame.RightVector
+			local fl, fr = Vector3.new(look.X, 0, look.Z), Vector3.new(right.X, 0, right.Z)
+			local f = fl.Magnitude > 0 and md:Dot(fl.Unit) or 0
+			local s = fr.Magnitude > 0 and md:Dot(fr.Unit) or 0
+			camPart.CFrame += (look * f + right * s) * V.fcSpeed * dt
+		end)
+	else
+		if fcConn then fcConn:Disconnect() fcConn = nil end
+		if camPart then camPart:Destroy() camPart = nil end
+		local root, hum = getRoot(), getHum()
+		if root then root.Anchored = false end
+		if hum then cam.CameraSubject = hum end
+	end
+end)
+slider(pCam, "fcSpeed", "Freecam Speed", 10, 200, 60)
+local zMax, zMin = lp.CameraMaxZoomDistance, lp.CameraMinZoomDistance
+toggle(pCam, "zoom", "Remove Zoom Limit", function(v)
+	lp.CameraMaxZoomDistance = v and 100000 or zMax
+	lp.CameraMinZoomDistance = v and 0.5 or zMin
+end)
+
+-- ===== VISUALS =====
+section(pVis, "ESP")
+local esp = {}
+local function dropEsp(plr) if esp[plr] then esp[plr]:Destroy() esp[plr] = nil end end
+toggle(pVis, "esp", "Names + Distance", function(v)
+	if not v then for plr in pairs(esp) do dropEsp(plr) end end
+end)
+slider(pVis, "espRange", "ESP Range", 50, 2000, 500)
+local espT = 0
+bind(RS.Heartbeat, function(dt)
+	if not flags.esp then return end
+	espT += dt
+	if espT < 0.2 then return end
+	espT = 0
+	local me = getRoot()
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= lp then
+			local ch = plr.Character
+			local head = ch and ch:FindFirstChild("Head")
+			local hrp = ch and ch:FindFirstChild("HumanoidRootPart")
+			if me and head and hrp and (hrp.Position - me.Position).Magnitude <= V.espRange then
+				local bb = esp[plr]
+				if bb and bb.Adornee ~= head then dropEsp(plr) bb = nil end
+				if not bb then
+					bb = new("BillboardGui", {Size = UDim2.fromOffset(130, 34), StudsOffset = Vector3.new(0, 2.5, 0),
+						AlwaysOnTop = true, Adornee = head}, gui)
+					new("TextLabel", {Name = "L", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Font = BOLD,
+						TextSize = 13, TextColor3 = Color3.new(1, 1, 1), TextStrokeTransparency = 0.4}, bb)
+					esp[plr] = bb
+				end
+				bb.L.Text = plr.DisplayName .. "\n" .. math.floor((hrp.Position - me.Position).Magnitude) .. " studs"
+			else
+				dropEsp(plr)
+			end
+		end
+	end
+end)
+bind(Players.PlayerRemoving, dropEsp)
+
+section(pVis, "Crosshair")
+local cross = new("Frame", {Size = UDim2.fromOffset(40, 40), AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.5), BackgroundTransparency = 1, Visible = false}, gui)
+local colors = {Color3.new(1, 1, 1), Color3.fromRGB(255, 60, 60), Color3.fromRGB(80, 255, 120), Color3.fromRGB(80, 200, 255), Color3.fromRGB(255, 220, 60)}
+local shapes, ci, si = {"Plus", "Dot", "Circle"}, 1, 1
+local function drawCross()
+	cross:ClearAllChildren()
+	local s, col = V.crossSize, colors[ci]
+	cross.Size = UDim2.fromOffset(s * 2 + 4, s * 2 + 4)
+	local function piece(w, h)
+		return new("Frame", {Size = UDim2.fromOffset(w, h), AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = col, BorderSizePixel = 0}, cross)
+	end
+	local shape = shapes[si]
+	if shape == "Plus" then
+		piece(s * 2, 2) piece(2, s * 2)
+	elseif shape == "Dot" then
+		corner(piece(6, 6), 3)
+	else
+		local c = piece(s * 2, s * 2)
+		c.BackgroundTransparency = 1
+		new("UIStroke", {Color = col, Thickness = 2}, c)
+		corner(c, s)
+	end
+end
+toggle(pVis, "cross", "Custom Crosshair", function(v) cross.Visible = v if v then drawCross() end end)
+slider(pVis, "crossSize", "Crosshair Size", 4, 40, 10, function() if cross.Visible then drawCross() end end)
+button(pVis, "Crosshair Shape", function() si = si % #shapes + 1 drawCross() end)
+button(pVis, "Crosshair Color", function() ci = ci % #colors + 1 drawCross() end)
+
+section(pVis, "Time & Fog")
+local lit0 = {FogEnd = Lighting.FogEnd, FogStart = Lighting.FogStart, ClockTime = Lighting.ClockTime}
+toggle(pVis, "timeLock", "Custom Time of Day", function(v) if not v then Lighting.ClockTime = lit0.ClockTime end end)
+slider(pVis, "clock", "Hour", 0, 24, 14)
+toggle(pVis, "fog", "Custom Fog", function(v)
+	if not v then Lighting.FogEnd, Lighting.FogStart = lit0.FogEnd, lit0.FogStart end
+end)
+slider(pVis, "fogAmt", "Fog Amount", 0, 100, 40)
+local function setHour(h) sliderSet.clock(h) setters.timeLock(true) end
+button(pVis, "☀ Day", function() setHour(14) end)
+button(pVis, "🌇 Sunset", function() setHour(18) end)
+button(pVis, "🌙 Night", function() setHour(0) end)
+bind(RS.Heartbeat, function()
+	if flags.timeLock then Lighting.ClockTime = V.clock end
+	if flags.fog then
+		Lighting.FogStart = 0
+		Lighting.FogEnd = 60 + 1940 * (1 - V.fogAmt / 100) ^ 2
+	end
+end)
+
+section(pVis, "Trails & Aura")
+local trail, a0, a1, aura
+local function removeTrail()
+	for _, o in ipairs({trail, a0, a1}) do if o then o:Destroy() end end
+	trail, a0, a1 = nil, nil, nil
+end
+local function addTrail()
+	removeTrail()
+	local root = getRoot() if not root then return end
+	a0 = new("Attachment", {Position = Vector3.new(0, 1, 0)}, root)
+	a1 = new("Attachment", {Position = Vector3.new(0, -1, 0)}, root)
+	trail = new("Trail", {Attachment0 = a0, Attachment1 = a1, Lifetime = 0.8, LightEmission = 0.6,
+		Transparency = NumberSequence.new(0.1, 1), Color = ColorSequence.new(T.accent)}, root)
+end
+local function removeAura() if aura then aura:Destroy() aura = nil end end
+local function addAura()
+	removeAura()
+	local root = getRoot() if not root then return end
+	aura = new("ParticleEmitter", {Rate = 25, Lifetime = NumberRange.new(0.8, 1.4), Speed = NumberRange.new(1, 3),
+		SpreadAngle = Vector2.new(180, 180), Size = NumberSequence.new(0.8, 0), LightEmission = 0.8,
+		Transparency = NumberSequence.new(0.3, 1), Color = ColorSequence.new(T.accent)}, root)
+end
+toggle(pVis, "trail", "Trail", function(v) if v then addTrail() else removeTrail() end end)
+toggle(pVis, "aura", "Aura", function(v) if v then addAura() else removeAura() end end)
+toggle(pVis, "rainbow", "Rainbow Colors")
+local hue = 0
+bind(RS.RenderStepped, function(dt)
+	if not flags.rainbow then return end
+	hue = (hue + dt * 0.3) % 1
+	local seq = ColorSequence.new(Color3.fromHSV(hue, 1, 1))
+	if trail then trail.Color = seq end
+	if aura then aura.Color = seq end
+end)
+bind(lp.CharacterAdded, function()
+	task.wait(0.8)
+	if flags.trail then addTrail() end
+	if flags.aura then addAura() end
+end)
+
+-- ===== TOOLS =====
+local hud = new("Frame", {Size = UDim2.fromOffset(180, 30), Position = UDim2.new(0, 12, 0, 70), BackgroundColor3 = T.bg,
+	BackgroundTransparency = 0.2, Visible = false, Active = true, Draggable = true}, gui)
+corner(hud, 8)
+local hudTxt = new("TextLabel", {Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Font = BOLD, TextSize = 12,
+	TextColor3 = T.text, TextXAlignment = LEFT, TextYAlignment = Enum.TextYAlignment.Top}, hud)
+new("UIPadding", {PaddingLeft = UDim.new(0, 8), PaddingTop = UDim.new(0, 5)}, hudTxt)
+
+local timer = {run = false, t0 = 0, acc = 0, laps = {}}
+local function timerNow() return timer.acc + (timer.run and (tick() - timer.t0) or 0) end
+local function fmt(t) return string.format("%d:%05.2f", math.floor(t / 60), t % 60) end
+
+section(pTools, "Practice HUD")
+toggle(pTools, "hudSpeed", "Speed Display")
+toggle(pTools, "hudTimer", "Stage Timer")
+local startBtn
+startBtn = button(pTools, "▶ Start Timer", function(b)
+	if timer.run then
+		timer.acc, timer.run = timerNow(), false
+		b.Text = "▶ Resume Timer"
+	else
+		timer.t0, timer.run = tick(), true
+		b.Text = "⏸ Pause Timer"
+		setters.hudTimer(true)
+	end
+end)
+button(pTools, "🏁 Lap", function() if timer.run then timer.laps[#timer.laps + 1] = timerNow() end end)
+button(pTools, "↺ Reset Timer", function()
+	timer.run, timer.acc, timer.laps = false, 0, {}
+	startBtn.Text = "▶ Start Timer"
+end)
+bind(RS.Heartbeat, function()
+	local on = flags.hudSpeed or flags.hudTimer
+	hud.Visible = on and true or false
+	if not on then return end
+	local lines = {}
+	if flags.hudSpeed then
+		local root = getRoot()
+		if root then
+			local v = root.AssemblyLinearVelocity
+			lines[#lines + 1] = string.format("Speed %.1f  |  Y %.1f", Vector3.new(v.X, 0, v.Z).Magnitude, v.Y)
+		end
+	end
+	if flags.hudTimer then
+		lines[#lines + 1] = "Time " .. fmt(timerNow())
+		for i = math.max(1, #timer.laps - 1), #timer.laps do
+			local lap = timer.laps[i]
+			lines[#lines + 1] = string.format("L%d %s (+%s)", i, fmt(lap), fmt(lap - (timer.laps[i - 1] or 0)))
+		end
+	end
+	hudTxt.Text = table.concat(lines, "\n")
+	hud.Size = UDim2.fromOffset(190, #lines * 15 + 10)
+end)
+
+section(pTools, "Speed Presets")
+local function applyPreset(p)
+	for k, v in pairs(p) do
+		if sliderSet[k] then sliderSet[k](v) else V[k] = v end
+	end
+	setters.speed(true)
+	setters.jump(true)
+end
+for _, pr in ipairs({{"Walk", {speed = 16, jump = 50}}, {"Parkour", {speed = 32, jump = 75}}, {"Chill", {speed = 22, jump = 60}}}) do
+	button(pTools, "Preset: " .. pr[1], function() applyPreset(pr[2]) end)
+end
+local custom
+button(pTools, "Save Custom Preset", function()
+	custom = {speed = V.speed, jump = V.jump, fly = V.fly, grav = V.grav}
+	notify("Custom preset saved")
+end)
+button(pTools, "Load Custom Preset", function() if custom then applyPreset(custom) else notify("No custom preset yet") end end)
+
+section(pTools, "Ghost Replay")
+local rec, frames, times, recT0, ghost, playConn = false, {}, {}, 0, nil, nil
+bind(RS.Heartbeat, function()
+	if not rec then return end
+	local root = getRoot()
+	if root and #frames < 7200 then
+		frames[#frames + 1] = root.CFrame
+		times[#times + 1] = tick() - recT0
+	end
+end)
+local function stopGhost()
+	if playConn then playConn:Disconnect() playConn = nil end
+	if ghost then ghost:Destroy() ghost = nil end
+end
+gui.Destroying:Connect(stopGhost)
+button(pTools, "⏺ Record / Stop", function(b)
+	rec = not rec
+	if rec then
+		frames, times, recT0 = {}, {}, tick()
+		b.Text = "⏹ Stop Recording"
+		notify("Recording...")
+	else
+		b.Text = "⏺ Record / Stop"
+		notify(#frames .. " frames recorded")
+	end
+end)
+button(pTools, "▶ Play Ghost", function()
+	if #frames < 2 or not lp.Character then notify("Record a run first") return end
+	stopGhost()
+	lp.Character.Archivable = true
+	ghost = lp.Character:Clone()
+	for _, d in ipairs(ghost:GetDescendants()) do
+		if d:IsA("BasePart") then
+			d.Anchored, d.CanCollide = true, false
+			d.Transparency = math.max(d.Transparency, 0.6)
+		elseif d:IsA("Script") or d:IsA("LocalScript") or d:IsA("Sound") then
+			d:Destroy()
+		elseif d:IsA("Humanoid") then
+			d.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+		end
+	end
+	ghost.Parent = workspace
+	local t0, i = tick(), 1
+	playConn = RS.Heartbeat:Connect(function()
+		local e = tick() - t0
+		while i < #times and times[i + 1] <= e do i += 1 end
+		ghost:PivotTo(frames[i])
+		if e > times[#times] + 0.5 then stopGhost() end
+	end)
+end)
+button(pTools, "⏹ Remove Ghost", stopGhost)
+
+section(pTools, "Checkpoints")
+local cpRows = {}
+local cpCount = 0
+button(pTools, "📍 Save Checkpoint", function()
+	local root = getRoot() if not root then return end
+	cpCount += 1
+	local cf = root.CFrame
+	cpRows[#cpRows + 1] = button(pTools, "📍 Checkpoint " .. cpCount, function()
+		local r = getRoot() if r then r.CFrame = cf end
+	end)
+end)
+button(pTools, "Delete Last Checkpoint", function()
+	local r = table.remove(cpRows)
+	if r then r:Destroy() end
+end)
+button(pTools, "Clear All Checkpoints", function()
+	for _, r in ipairs(cpRows) do r:Destroy() end
+	cpRows = {}
+end)
+
+-- ===== FUN =====
+section(pFun, "Emotes")
+local dances = {"dance", "dance2", "dance3"}
+for _, e in ipairs({"wave", "point", "dance", "dance2", "dance3", "laugh", "cheer"}) do
+	button(pFun, "Emote: " .. e, function()
+		local h = getHum()
+		if h then pcall(function() h:PlayEmote(e) end) end
+	end)
+end
+section(pFun, "Dance Mode")
+toggle(pFun, "danceMode", "Auto Dance When Idle")
+local idleT, danced = 0, false
+bind(RS.Heartbeat, function(dt)
+	if not flags.danceMode then idleT, danced = 0, false return end
+	local h = getHum() if not h then return end
+	if h.MoveDirection.Magnitude > 0.1 or h.FloorMaterial == Enum.Material.Air then idleT, danced = 0, false return end
+	idleT += dt
+	if idleT > 2 and not danced then
+		danced = true
+		pcall(function() h:PlayEmote(dances[math.random(#dances)]) end)
+	end
+end)
+section(pFun, "Animation Packs")
+local packs = {
+	Ninja = {idle = 656117400, walk = 656121766, run = 656118852, jump = 656117878, fall = 656115606, climb = 656114359},
+	Zombie = {idle = 616158929, walk = 616168032, run = 616163682, jump = 616161997, fall = 616157476, climb = 616156119},
+	Robot = {idle = 616088211, walk = 616095330, run = 616091570, jump = 616090535, fall = 616087089, climb = 616086039},
+}
+local animOrig = setmetatable({}, {__mode = "k"})
+local function reloadAnim(an)
+	an.Disabled = true
+	local h = getHum()
+	if h then for _, t in ipairs(h:GetPlayingAnimationTracks()) do t:Stop() end end
+	task.wait()
+	an.Disabled = false
+end
+local function setPack(p)
+	local an = lp.Character and lp.Character:FindFirstChild("Animate")
+	if not an then notify("No Animate script found") return end
+	local function set(folder, name, id)
+		local f = an:FindFirstChild(folder)
+		local o = f and f:FindFirstChild(name)
+		if o then
+			animOrig[o] = animOrig[o] or o.AnimationId
+			o.AnimationId = "rbxassetid://" .. id
+		end
+	end
+	set("idle", "Animation1", p.idle) set("idle", "Animation2", p.idle)
+	set("walk", "WalkAnim", p.walk) set("run", "RunAnim", p.run)
+	set("jump", "JumpAnim", p.jump) set("fall", "FallAnim", p.fall) set("climb", "ClimbAnim", p.climb)
+	reloadAnim(an)
+end
+for name, p in pairs(packs) do button(pFun, "Anim: " .. name, function() setPack(p) end) end
+button(pFun, "Anim: Restore Default", function()
+	local an = lp.Character and lp.Character:FindFirstChild("Animate")
+	if not an then return end
+	for o, id in pairs(animOrig) do if o.Parent then o.AnimationId = id end end
+	reloadAnim(an)
+end)
+section(pFun, "Mini Game")
+local gState, gT0, gBest = "idle", 0, nil
+button(pFun, "⚡ Reaction Game (tap to start)", function(b)
+	if gState == "idle" then
+		gState = "wait"
+		b.Text = "Wait for it..."
+		task.delay(1 + math.random() * 3, function()
+			if gState == "wait" then gState, gT0 = "go", tick() b.Text = "TAP NOW!" end
+		end)
+	elseif gState == "wait" then
+		gState = "idle"
+		b.Text = "Too early! Tap to retry"
+	else
+		gState = "idle"
+		local ms = math.floor((tick() - gT0) * 1000)
+		gBest = gBest and math.min(gBest, ms) or ms
+		b.Text = ms .. " ms (best " .. gBest .. ") - tap to retry"
+	end
+end)
+
+-- ===== MISC =====
+section(pMisc, "Fun")
+toggle(pMisc, "spin", "Spin")
+button(pMisc, "Fart 💨", function()
+	local root = getRoot() if not root then return end
+	local s = Instance.new("Sound", root)
+	s.SoundId = FART_SOUND_ID
+	s.PlaybackSpeed = 0.9 + math.random() * 0.4
+	s:Play()
+	Debris:AddItem(s, 5)
+	local pe = new("ParticleEmitter", {Color = ColorSequence.new(Color3.fromRGB(150, 190, 70)), Size = NumberSequence.new(1, 4),
+		Transparency = NumberSequence.new(0.3, 1), Lifetime = NumberRange.new(1, 2), Speed = NumberRange.new(2, 5), Rate = 40,
+		SpreadAngle = Vector2.new(60, 60), EmissionDirection = Enum.NormalId.Back}, root)
+	task.delay(0.6, function() pe.Enabled = false end)
+	Debris:AddItem(pe, 3)
+end)
+section(pMisc, "Teleport")
+local waypoint
+button(pMisc, "Save Waypoint", function()
+	local root = getRoot()
+	if root then waypoint = root.CFrame notify("Waypoint saved") end
+end)
+button(pMisc, "Teleport to Waypoint", function()
+	local root = getRoot()
+	if root and waypoint then root.CFrame = waypoint else notify("No waypoint saved") end
+end)
+section(pMisc, "Utility")
+local themes = {Color3.fromRGB(120, 90, 255), Color3.fromRGB(70, 170, 255), Color3.fromRGB(70, 200, 120), Color3.fromRGB(255, 90, 130), Color3.fromRGB(255, 170, 60)}
+local ti = 1
+button(pMisc, "Change Theme", function()
+	ti = ti % #themes + 1
+	T.accent = themes[ti]
+	for _, a in ipairs(accents) do a[1][a[2]] = T.accent end
+	for k, p in pairs(pills) do if flags[k] then p.BackgroundColor3 = T.accent end end
+end)
+button(pMisc, "Reset Character", function() local h = getHum() if h then h.Health = 0 end end)
+button(pMisc, "Rejoin Server", function() game:GetService("TeleportService"):Teleport(game.PlaceId, lp) end)
+
+-- ===== ALWAYS-ON UTILITY =====
+bind(lp.Idled, function()
+	local vu = game:GetService("VirtualUser")
+	vu:CaptureController()
+	vu:ClickButton2(Vector2.new())
+end)
+bind(UIS.JumpRequest, function()
+	if flags.inf then
+		local h = getHum() if h then h:ChangeState(Enum.HumanoidStateType.Jumping) end
+	end
+end)
+bind(RS.Stepped, function()
+	if flags.noclip and lp.Character then
+		for _, p in ipairs(lp.Character:GetDescendants()) do
+			if p:IsA("BasePart") then p.CanCollide = false end
+		end
+	end
+end)
+
+-- ===== MAIN GLITCH LOOP =====
+local params = RaycastParams.new()
+params.FilterType = Enum.RaycastFilterType.Exclude
+local lastJump, lastHop, lastFlick, boosted, savedSpeed = 0, 0, 0, false, 16
+bind(RS.Heartbeat, function()
+	local hum, root = getHum(), getRoot()
+	if not hum or not root or hum.Health <= 0 then return end
+	params.FilterDescendantsInstances = {lp.Character, floatPart}
+	local md = hum.MoveDirection
+	local moving = md.Magnitude > 0.1
+	local climbing = hum:GetState() == Enum.HumanoidStateType.Climbing
+	local grounded = hum.FloorMaterial ~= Enum.Material.Air
+	local vel, now, acted = root.AssemblyLinearVelocity, tick(), false
+
+	if flags.truss and climbing then
+		if not boosted then boosted, savedSpeed = true, hum.WalkSpeed end
+		hum.WalkSpeed = 45
+	elseif boosted then
+		boosted = false
+		hum.WalkSpeed = flags.speed and V.speed or savedSpeed
+	end
+	if flags.speed and not boosted then hum.WalkSpeed = V.speed end
+	if flags.jump then hum.UseJumpPower = true hum.JumpPower = V.jump end
+	if flags.spin then root.CFrame = root.CFrame * CFrame.Angles(0, math.rad(12), 0) end
+	if floatPart then floatPart.Position = Vector3.new(root.Position.X, floatY, root.Position.Z) end
+
+	if flags.bhop and grounded and moving and now - lastJump > 0.12 then
+		lastJump = now hum.Jump = true
+	end
+	if flags.edge and grounded and moving and now - lastJump > 0.2 then
+		if not workspace:Raycast(root.Position + md.Unit * 2, Vector3.new(0, -7, 0), params) then
+			lastJump = now hum.Jump = true
+		end
+	end
+	if flags.wallhop and not grounded and moving and now - lastHop > 0.3 then
+		local hit = workspace:Raycast(root.Position, md.Unit * 2.6, params)
+		if hit and math.abs(hit.Normal.Y) < 0.3 then
+			lastHop, acted = now, true
+			root.AssemblyLinearVelocity = hit.Normal * 25 + Vector3.new(0, 50, 0)
+			pcall(function() hum:ChangeState(Enum.HumanoidStateType.Jumping) end)
+		end
+	end
+	if flags.climb and moving and not acted then
+		local hit = workspace:Raycast(root.Position, md.Unit * 2.5, params)
+		if hit and math.abs(hit.Normal.Y) < 0.3 then
+			acted = true
+			root.AssemblyLinearVelocity = Vector3.new(0, 28, 0) - hit.Normal * 2
+		end
+	end
+	if flags.airspeed and not grounded and moving and not acted and now - lastHop > 0.15 then
+		local h = Vector3.new(vel.X, 0, vel.Z).Magnitude
+		root.AssemblyLinearVelocity = md.Unit * math.min(h + 0.6, 60) + Vector3.new(0, vel.Y, 0)
+	end
+	if flags.soft and vel.Y < -55 and workspace:Raycast(root.Position, Vector3.new(0, -14, 0), params) then
+		root.AssemblyLinearVelocity = Vector3.new(vel.X, -25, vel.Z)
+	end
+	if flags.flick and climbing and now - lastFlick > 0.35 then
+		lastFlick = now
+		local l = workspace.CurrentCamera.CFrame.LookVector
+		local flat = Vector3.new(l.X, 0, l.Z)
+		if flat.Magnitude > 0.1 then
+			pcall(function() hum:ChangeState(Enum.HumanoidStateType.Jumping) end)
+			root.AssemblyLinearVelocity = flat.Unit * 28 + Vector3.new(0, 45, 0)
+		end
+	end
+end)
+
+-- Respawn handling
+bind(lp.CharacterAdded, function()
+	task.wait(0.6)
+	if flags.fly then setters.fly(false) end
+	if flags.lock then setLock(true) end
+end)
+
+-- ===== HUB (keybinds, quick buttons, settings, search, players) =====
+section(pHub, "Quick buttons")
+local ICON_OFF, ICON_ON = "rbxasset://textures/ui/mouseLock_off@2x.png", "rbxasset://textures/ui/mouseLock_on@2x.png"
+local qLock = new("ImageButton", {Size = UDim2.fromOffset(52, 52), Position = UDim2.new(1, -70, 0.5, -90), BackgroundTransparency = 1,
+	Image = ICON_OFF, ImageTransparency = 0.25, Active = true, Draggable = true, ZIndex = 10, Visible = false}, gui)
+local qHop = new("TextButton", {Size = UDim2.fromOffset(52, 34), Position = UDim2.new(1, -70, 0.5, -30), BackgroundColor3 = T.off,
+	BackgroundTransparency = 0.2, Text = "WALL\nHOP", Font = BOLD, TextSize = 11, TextColor3 = Color3.new(1, 1, 1),
+	Active = true, Draggable = true, ZIndex = 10, Visible = false}, gui)
+corner(qHop, 8)
+qLock.Activated:Connect(function() setters.lock(not flags.lock) end)
+qHop.Activated:Connect(function() setters.wallhop(not flags.wallhop) end)
+bind(RS.Heartbeat, function()
+	if not qLock.Visible then return end
+	qLock.Image = flags.lock and ICON_ON or ICON_OFF
+	qLock.ImageTransparency = flags.lock and 0 or 0.25
+	qHop.BackgroundColor3 = flags.wallhop and T.accent or T.off
+end)
+toggle(pHub, "quick", "Lock + Wall Hop Buttons", function(v) qLock.Visible = v qHop.Visible = v end)
+
+-- Keybinds (edit these)
+local BINDS = {Z = "fly", X = "noclip", C = "speed", V = "wallhop", B = "lock", H = "hudSpeed"}
+section(pHub, "Keys: Z Fly · X Noclip · C Speed")
+section(pHub, "V Wall Hop · B Lock · H Speed HUD · K Menu")
+bind(UIS.InputBegan, function(i, p)
+	if p or UIS:GetFocusedTextBox() then return end
+	local key = BINDS[i.KeyCode.Name]
+	if key and setters[key] then
+		setters[key](not flags[key])
+		notify(key .. (flags[key] and " ON" or " OFF"))
+	end
+end)
+
+-- Saved settings
+section(pHub, "Settings")
+local FILE = "SonnetHub.json"
+local skip = {fly = true, freecam = true, float = true, spin = true}
+local defaults = {}
+for k, v in pairs(V) do defaults[k] = v end
+local canSave = type(writefile) == "function" and type(readfile) == "function" and type(isfile) == "function"
+local function saveSettings()
+	if not canSave then notify("Executor can't save files") return end
+	local data = {flags = {}, V = {}}
+	for k, v in pairs(flags) do if not skip[k] then data.flags[k] = v end end
+	for k, v in pairs(V) do if v ~= defaults[k] then data.V[k] = v end end
+	writefile(FILE, HttpService:JSONEncode(data))
+	notify("Settings saved")
+end
+local function loadSettings(silent)
+	if not canSave or not isfile(FILE) then if not silent then notify("No saved settings") end return end
+	local ok, data = pcall(function() return HttpService:JSONDecode(readfile(FILE)) end)
+	if not ok or type(data) ~= "table" then return end
+	for k, v in pairs(data.V or {}) do
+		if sliderSet[k] then sliderSet[k](v) else V[k] = v end
+	end
+	for k, v in pairs(data.flags or {}) do
+		if v and setters[k] and not skip[k] then setters[k](true) end
+	end
+	notify("Settings loaded")
+end
+button(pHub, "💾 Save Settings", saveSettings)
+button(pHub, "📂 Load Settings", function() loadSettings(false) end)
+button(pHub, "🗑 Delete Saved Settings", function()
+	if canSave and isfile(FILE) and type(delfile) == "function" then delfile(FILE) notify("Deleted") end
+end)
+
+-- Search bar
+local box = new("TextBox", {Size = UDim2.fromOffset(150, 22), Position = UDim2.fromOffset(130, 7), BackgroundColor3 = T.item,
+	PlaceholderText = "🔍 Search...", PlaceholderColor3 = T.dim, Text = "", Font = FONT, TextSize = 12,
+	TextColor3 = T.text, ClearTextOnFocus = false}, top)
+corner(box, 6)
+local results = new("ScrollingFrame", {Position = UDim2.fromOffset(110, 38), Size = UDim2.new(1, -110, 1, -38),
+	BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 3, AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	CanvasSize = UDim2.new(), Visible = false}, main)
+new("UIListLayout", {Padding = UDim.new(0, 6)}, results)
+new("UIPadding", {PaddingTop = UDim.new(0, 8), PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 10)}, results)
+
+local lastPage
+local function showTab(page)
+	for _, t in ipairs(tabs) do
+		local on = t.page == page
+		t.page.Visible = on
+		t.btn.BackgroundTransparency = on and 0 or 1
+		t.btn.TextColor3 = on and T.text or T.dim
+	end
+end
+local function curPage() for _, t in ipairs(tabs) do if t.page.Visible then return t.page end end end
+local function rowName(r)
+	if r:IsA("TextButton") and r.Text ~= "" then return r.Text end
+	local l = r:FindFirstChildOfClass("TextLabel")
+	return l and l.Text or nil
+end
+box:GetPropertyChangedSignal("Text"):Connect(function()
+	local q = box.Text:lower()
+	for _, c in ipairs(results:GetChildren()) do if c:IsA("TextButton") then c:Destroy() end end
+	if q == "" then
+		results.Visible = false
+		showTab(lastPage or tabs[1].page)
+		return
+	end
+	if not results.Visible then lastPage = curPage() or lastPage end
+	for _, t in ipairs(tabs) do t.page.Visible = false end
+	results.Visible = true
+	for _, t in ipairs(tabs) do
+		for _, r in ipairs(t.page:GetChildren()) do
+			if r:IsA("GuiObject") and not r:IsA("TextLabel") then
+				local name = rowName(r)
+				if name and name:lower():find(q, 1, true) then
+					local b = new("TextButton", {Size = UDim2.new(1, 0, 0, 30), BackgroundColor3 = T.item,
+						Text = name .. "  ›  " .. t.btn.Text, Font = FONT, TextSize = 12, TextColor3 = T.text, AutoButtonColor = false}, results)
+					corner(b, 8)
+					b.Activated:Connect(function() lastPage = t.page box.Text = "" end)
+				end
+			end
+		end
+	end
+end)
+for _, t in ipairs(tabs) do
+	t.btn.Activated:Connect(function() if box.Text ~= "" then lastPage = t.page box.Text = "" end end)
+end
+
+-- Players
+section(pHub, "Players")
+local selected
+local plrRows = {}
+button(pHub, "Teleport to Selected", function()
+	local r = getRoot()
+	local tr = selected and selected.Character and selected.Character:FindFirstChild("HumanoidRootPart")
+	if r and tr then r.CFrame = tr.CFrame * CFrame.new(0, 0, 3) else notify("Select a player first") end
+end)
+button(pHub, "Spectate Selected", function()
+	local h = selected and selected.Character and selected.Character:FindFirstChildOfClass("Humanoid")
+	if h then workspace.CurrentCamera.CameraSubject = h else notify("Select a player first") end
+end)
+button(pHub, "Stop Spectating", function()
+	local h = getHum()
+	if h then workspace.CurrentCamera.CameraSubject = h end
+end)
+local function refreshPlayers()
+	for _, r in pairs(plrRows) do r:Destroy() end
+	table.clear(plrRows)
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= lp then
+			plrRows[plr] = button(pHub, plr.DisplayName, function()
+				selected = plr
+				for p, r in pairs(plrRows) do r.Text = (p == selected and "✔ " or "") .. p.DisplayName end
+			end)
+		end
+	end
+end
+bind(Players.PlayerAdded, function() task.wait(0.5) refreshPlayers() end)
+bind(Players.PlayerRemoving, function(p)
+	if selected == p then selected = nil end
+	task.delay(0.3, refreshPlayers)
+end)
+refreshPlayers()
+
+-- ===== MINIMIZE / CLOSE / REOPEN =====
+local openBtn = new("TextButton", {Size = UDim2.fromOffset(44, 44), Position = UDim2.new(0, 14, 0.5, -22), Text = "☰",
+	Font = BOLD, TextSize = 20, TextColor3 = Color3.new(1, 1, 1), Visible = false, Active = true, Draggable = true}, gui)
+acc(openBtn, "BackgroundColor3")
+corner(openBtn, 22)
+openBtn.Activated:Connect(function() main.Visible = true openBtn.Visible = false end)
+topBtn("–", -70, function() main.Visible = false openBtn.Visible = true end)
+
+local function unload()
+	for _, set in pairs(setters) do pcall(set, false) end
+	for _, c in ipairs(conns) do c:Disconnect() end
+	if lockConn then lockConn:Disconnect() end
+	stopGhost()
+	workspace.Gravity = 196.2
+	for k, v in pairs(orig) do Lighting[k] = v end
+	gui:Destroy()
+end
+_G.SonnetHubUnload = unload
+topBtn("X", -36, unload)
+
+bind(UIS.InputBegan, function(i, p)
+	if not p and not UIS:GetFocusedTextBox() and i.KeyCode == Enum.KeyCode.K then
+		main.Visible = not main.Visible
+		openBtn.Visible = not main.Visible
+	end
+end)
+
+task.delay(0.3, function() setters.quick(true) end)
+task.delay(0.6, function() loadSettings(true) end)
+notify("Sonnet Hub loaded")
